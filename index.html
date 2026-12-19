@@ -36,7 +36,7 @@ li.done .t{text-decoration:line-through;color:var(--muted)}
 .empty{color:var(--muted);padding:24px 0}
 </style>
 </head><body>
-<header><h1>Groceries</h1><form id="add"><input id="new" placeholder="Add an item" autocomplete="off" enterkeyhint="done" aria-label="New item"><button>Add</button></form><div id="note"></div></header>
+<header><h1>Groceries <a id="addrec" href="recipe.html" style="float:right;font-size:15px;font-weight:400;color:var(--accent);margin-top:5px">Add a recipe</a></h1><form id="add"><input id="new" placeholder="Add an item" autocomplete="off" enterkeyhint="done" aria-label="New item"><button>Add</button></form><div id="note"></div></header>
 <main id="list"></main>
 <script>
 // The list lives in the household Google script. The key that opens it comes from this
@@ -44,6 +44,7 @@ li.done .t{text-decoration:line-through;color:var(--muted)}
 var EXEC = "https://script.google.com/macros/s/AKfycbz1J3QhUiFX_os8M7Zv2VuAUDT7natBEWvaGEWBgkW2A7DfEIPrpfluVVs12hHpUSuV/exec";
 var K = new URLSearchParams(location.search).get("k") || localStorage.getItem("gk") || "";
 if (K) try { localStorage.setItem("gk", K); } catch (e) {}
+document.getElementById("addrec").href = "recipe.html" + (K ? "?k=" + encodeURIComponent(K) : "");
 var ORDER = ["", "Produce", "Bakery", "Meat & fish", "Dairy & eggs", "Pantry", "Spices", "Frozen", "Other"];
 var state = read("gl", {version: 0, items: []});
 var queue = read("gq", []);

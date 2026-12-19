@@ -1,7 +1,7 @@
 // Keeps the grocery page on the phone so it opens at once, even with no signal.
 // The list itself comes from the household Google script and is never cached here.
-const CACHE = "groceries-v1";
-const FILES = ["./", "./index.html", "./icon-180.png"];
+const CACHE = "groceries-v2";
+const FILES = ["./", "./index.html", "./recipe.html", "./icon-180.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
