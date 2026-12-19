@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Groceries">
+<meta name="theme-color" content="#1d1a17">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Groceries</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bg:#1d1a17;--fg:#efe9e1;--muted:#a39a8f;--line:#3a342e;--accent:#b5562f;--card:#26221e;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%;min-height:100vh}
+header{position:sticky;top:0;background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 16px 10px;border-bottom:1px solid var(--line);z-index:2}
+h1{font-size:22px;margin:0 0 8px}
+#note{font-size:13px;color:var(--muted);min-height:18px}
+#note.off{color:var(--accent)}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg)}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:#fff}
+button.plain{background:none;color:var(--accent);padding:10px 0}
+main{padding:4px 16px calc(env(safe-area-inset-bottom) + 40px)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 4px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.box{width:24px;height:24px;border:2px solid var(--muted);border-radius:7px;flex:none;display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff}
+li.done .box{background:var(--accent);border-color:var(--accent)}
+li.done .t{text-decoration:line-through;color:var(--muted)}
+.t{flex:1}
+.r{font-size:12px;color:var(--muted)}
+.empty{color:var(--muted);padding:24px 0}
+</style>
+</head><body>
+<header><h1>Groceries</h1><form id="add"><input id="new" placeholder="Add an item" autocomplete="off" enterkeyhint="done" aria-label="New item"><button>Add</button></form><div id="note"></div></header>
+<main id="list"></main>
+<script>
+// The list lives in the household Google script. The key that opens it comes from this
+// page's own link (?k=...), so nothing private is stored with the page itself.
+var EXEC = "https://script.google.com/macros/s/AKfycbz1J3QhUiFX_os8M7Zv2VuAUDT7natBEWvaGEWBgkW2A7DfEIPrpfluVVs12hHpUSuV/exec";
+var K = new URLSearchParams(location.search).get("k") || localStorage.getItem("gk") || "";
+if (K) try { localStorage.setItem("gk", K); } catch (e) {}
+var ORDER = ["", "Produce", "Bakery", "Meat & fish", "Dairy & eggs", "Pantry", "Spices", "Frozen", "Other"];
+var state = read("gl", {version: 0, items: []});
+var queue = read("gq", []);
+var busy = false, offline = false, shown = "";
+
+function read(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v || d; } catch (e) { return d; } }
+function keep() { try { localStorage.setItem("gl", JSON.stringify(state)); localStorage.setItem("gq", JSON.stringify(queue)); } catch (e) {} }
+function uid() { return "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+function view() {
+  var items = JSON.parse(JSON.stringify(state.items));
+  queue.forEach(function (op) { applyOp(items, op); });
+  return items;
+}
+function applyOp(items, op) {
+  var n = items.findIndex(function (i) { return i.uid === op.uid; });
+  if (op.op === "add" && n < 0) items.push({uid: op.uid, text: op.text, aisle: "", checked: false, recipe_title: ""});
+  else if (op.op === "set" && n >= 0) items[n].checked = !!op.checked;
+  else if (op.op === "del" && n >= 0) items.splice(n, 1);
+  else if (op.op === "clear_checked") for (var i = items.length - 1; i >= 0; i--) if (items[i].checked) items.splice(i, 1);
+}
+
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function render() {
+  var items = view(), main = document.getElementById("list");
+  var key = JSON.stringify([items, offline, queue.length > 0, !!K]);
+  if (key === shown) return;  // nothing changed, so leave the page alone
+  shown = key;
+  main.textContent = "";
+  if (!K) { main.appendChild(el("p", "empty", "This link is missing its key. Open the grocery link from the email again.")); return; }
+  var open = items.filter(function (i) { return !i.checked; }), done = items.filter(function (i) { return i.checked; });
+  if (!items.length) main.appendChild(el("p", "empty", "The list is empty. Add items here, or from a recipe in Recipe Box at home."));
+  ORDER.concat(["?"]).forEach(function (a) {
+    var group = open.filter(function (i) { return a === "?" ? ORDER.indexOf(i.aisle) < 0 : i.aisle === a; });
+    if (!group.length) return;
+    main.appendChild(el("h2", "", a === "" ? "Just added" : a === "?" ? "Other" : a));
+    var ul = el("ul"); group.forEach(function (i) { ul.appendChild(row(i)); }); main.appendChild(ul);
+  });
+  if (done.length) {
+    main.appendChild(el("h2", "", "In the cart (" + done.length + ")"));
+    var ul = el("ul"); done.forEach(function (i) { ul.appendChild(row(i)); }); main.appendChild(ul);
+    var b = el("button", "plain", "Clear ticked items");
+    b.onclick = function () { change({op: "clear_checked"}); };
+    main.appendChild(b);
+  }
+  var note = document.getElementById("note");
+  note.className = offline ? "off" : "";
+  note.textContent = offline ? "No connection. Your changes are saved on this phone and will catch up." : (queue.length ? "Saving..." : "");
+}
+
+function row(i) {
+  var li = el("li", i.checked ? "done" : "");
+  li.appendChild(el("span", "box", i.checked ? "\u2713" : ""));
+  var t = el("span", "t", i.text);
+  if (i.recipe_title) { t.appendChild(document.createElement("br")); t.appendChild(el("span", "r", i.recipe_title)); }
+  li.appendChild(t);
+  li.onclick = function () { change({op: "set", uid: i.uid, checked: !i.checked}); };
+  return li;
+}
+
+function change(op) { queue.push(op); keep(); render(); flush(); }
+
+function call(body) {
+  // text/plain keeps this a simple request, which Google's script answers from any site
+  return fetch(EXEC, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(body)})
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (d) { if (d.error) throw new Error(d.error); return d; });
+}
+
+function flush() {
+  if (busy || !K) return;
+  busy = true;
+  var sending = queue.slice();
+  var req = sending.length ? {lk: K, action: "list_apply", ops: sending} : {lk: K, action: "list_get", version: state.version};
+  call(req).then(function (res) {
+    busy = false; offline = false;
+    if (sending.length) queue = queue.slice(sending.length);
+    if (res && !res.same && res.items) state = {version: res.version, items: res.items};
+    keep(); render();
+    if (queue.length) flush();
+  }, function () {
+    busy = false; offline = true; render();
+  });
+}
+
+document.getElementById("add").onsubmit = function (e) {
+  e.preventDefault();
+  var box = document.getElementById("new"), text = box.value.replace(/\s+/g, " ").trim();
+  if (text) change({op: "add", uid: uid(), text: text});
+  box.value = "";
+};
+setInterval(function () { if (!document.hidden) flush(); }, 5000);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) flush(); });
+window.addEventListener("online", flush);
+render(); flush();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+</script>
+</body></html>
