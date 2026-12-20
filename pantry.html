@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pantry">
+<meta name="theme-color" content="#1d1a17">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Pantry</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bg:#1d1a17;--fg:#efe9e1;--muted:#a39a8f;--line:#3a342e;--accent:#b5562f;--card:#26221e;--ok:#7fb069;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%;min-height:100vh}
+header{position:sticky;top:0;background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 16px 10px;border-bottom:1px solid var(--line);z-index:2}
+.top{display:flex;align-items:baseline;justify-content:space-between}
+h1{font-size:22px;margin:0 0 10px}
+a{color:var(--accent)}
+.seg{display:flex;background:var(--card);border-radius:12px;padding:3px;margin-bottom:10px}
+.seg button{flex:1;background:none;color:var(--muted);border-radius:9px;padding:9px 6px;margin:0}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:#fff;cursor:pointer}
+button.big{width:100%;padding:14px;font-size:18px;font-weight:600}
+button.plain{background:none;color:var(--accent);padding:8px 0}
+button.quiet{background:var(--card);color:var(--fg)}
+form{display:flex;gap:8px;margin-top:10px}
+input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg)}
+input[type=file]{display:none}
+#msg{font-size:15px;min-height:21px;margin-top:8px;color:var(--muted)}
+#msg.good{color:var(--ok)}#msg.bad{color:#e8836b}
+main{padding:4px 16px calc(env(safe-area-inset-bottom) + 40px)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 4px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.n{flex:none;min-width:30px;height:30px;border-radius:15px;background:var(--card);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px}
+.t{flex:1}.t small{display:block;color:var(--muted);font-size:13px}
+.old small{color:#e0a458}
+li button{padding:7px 10px;font-size:14px;background:var(--card);color:var(--fg)}
+.empty{color:var(--muted);padding:20px 0}
+#cam{position:fixed;inset:0;background:#000;z-index:10;display:none;flex-direction:column}
+#cam.on{display:flex}
+#cam video{flex:1;width:100%;object-fit:cover;min-height:0}
+#cam .frame{position:absolute;left:8%;right:8%;top:38%;height:22%;border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+#cam .frame::after{content:"";position:absolute;left:4%;right:4%;top:50%;height:2px;background:#e8452c}
+#cam .bar{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);display:flex;gap:10px;align-items:center;background:#000}
+#cam .bar p{flex:1;margin:0;color:#ddd;font-size:15px}
+#found{position:fixed;left:0;right:0;bottom:0;z-index:11;background:var(--card);border-radius:18px 18px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px);display:none;box-shadow:0 -8px 30px rgba(0,0,0,.5)}
+#found.on{display:block}
+#found h3{margin:0 0 4px;font-size:19px}
+#found p{margin:0 0 10px;color:var(--muted);font-size:14px}
+#found .row{display:flex;gap:8px;margin-top:10px}
+#found .row button{flex:1}
+</style>
+</head><body>
+<header>
+  <div class="top"><h1>Pantry</h1><a id="back" href="./">Groceries</a></div>
+  <div class="seg" role="group" aria-label="What happened">
+    <button type="button" id="mAdd" aria-pressed="true">We bought it</button>
+    <button type="button" id="mUse" aria-pressed="false">We used it up</button>
+  </div>
+  <button type="button" class="big" id="scan">Scan a barcode</button>
+  <form id="typed"><input id="typedName" placeholder="Or type it, like onions" autocomplete="off" enterkeyhint="done" aria-label="Item name"><button>Add</button></form>
+  <div id="msg"></div>
+  <label class="plain" for="photo" style="display:inline-block;color:var(--accent);font-size:15px;margin-top:4px;cursor:pointer">Camera won't scan? Take a photo of the barcode</label>
+  <input type="file" id="photo" accept="image/*" capture="environment">
+</header>
+<main id="list"></main>
+
+<div id="cam" aria-modal="true" role="dialog" aria-label="Barcode scanner">
+  <video id="video" playsinline muted autoplay></video>
+  <div class="frame" aria-hidden="true"></div>
+  <div class="bar"><p>Hold the barcode inside the box</p><button type="button" class="quiet" id="camClose">Done</button></div>
+</div>
+<div id="found" role="dialog" aria-label="Scanned item">
+  <h3 id="fName"></h3>
+  <p id="fInfo"></p>
+  <form id="fForm" style="display:none;margin:0"><input id="fInput" placeholder="What is it?" autocomplete="off" enterkeyhint="done" aria-label="Name for this item"></form>
+  <div class="row"><button type="button" class="quiet" id="fUndo">Undo</button><button type="button" id="fNext">Scan another</button></div>
+  <div class="row"><button type="button" class="plain" id="fDone" style="flex:1">Finished</button></div>
+</div>
+
+<script src="zxing.min.js"></script>
+<script>
+// Scans go to the household Google script; Recipe Box at home picks them up and keeps the pantry.
+// Product names come from Open Food Facts, a free public product database. Only the barcode number is sent.
+var EXEC = "https://script.google.com/macros/s/AKfycbz1J3QhUiFX_os8M7Zv2VuAUDT7natBEWvaGEWBgkW2A7DfEIPrpfluVVs12hHpUSuV/exec";
+var K = new URLSearchParams(location.search).get("k") || localStorage.getItem("gk") || "";
+if (K) try { localStorage.setItem("gk", K); } catch (e) {}
+document.getElementById("back").href = "./" + (K ? "?k=" + encodeURIComponent(K) : "");
+var mode = "add";
+var pantry = read("pp", {version: 0, items: []});
+var queue = read("pq", []);
+var names = read("pn", {});  // barcode -> name, so a second scan needs no lookup
+var shown = "", busy = false, offline = false, needsUpdate = false;
+
+function read(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v || d; } catch (e) { return d; } }
+function keep() { try { localStorage.setItem("pp", JSON.stringify(pantry)); localStorage.setItem("pq", JSON.stringify(queue)); localStorage.setItem("pn", JSON.stringify(names)); } catch (e) {} }
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function sid() { return "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+var msg = document.getElementById("msg");
+function say(t, how) { msg.textContent = t; msg.className = how || ""; }
+
+function post(body) {
+  body.lk = K;
+  return fetch(EXEC, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(body)})
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (d) { if (d.error) throw new Error(d.error); return d; });
+}
+
+/* ---------- what's in the pantry ---------- */
+function keyOf(name) {  // close enough to Recipe Box's own, for showing changes before it catches up
+  return String(name || "").toLowerCase().replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9&' -]/g, " ").replace(/\s+/g, " ").trim();
+}
+function view() {
+  var items = JSON.parse(JSON.stringify(pantry.items));
+  queue.forEach(function (s) {
+    var hit = items.find(function (i) { return (s.code && i.code === s.code) || (s.key && i.key === s.key) || (s.name && keyOf(i.name) === keyOf(s.name)); });
+    if (s.mode === "use") { if (hit) hit.count -= 1; }
+    else if (hit) hit.count += 1;
+    else items.push({key: keyOf(s.name), name: s.name || "Item " + s.code, count: 1, age: "today", code: s.code || "", waiting: true});
+  });
+  return items.filter(function (i) { return i.count > 0; });
+}
+function render() {
+  var items = view(), main = document.getElementById("list");
+  var sig = JSON.stringify([items, offline, queue.length, !!K, needsUpdate]);
+  if (sig === shown) return;
+  shown = sig;
+  main.textContent = "";
+  if (!K) { main.appendChild(el("p", "empty", "This link is missing its key. Open the pantry from the grocery list.")); return; }
+  if (needsUpdate) main.appendChild(el("p", "empty", "The pantry needs one update in the household Google script before scans can go through. Scans made now are kept on this phone."));
+  else if (offline) main.appendChild(el("p", "empty", "No signal right now. Scans are kept on this phone and go through when you're back online."));
+  else if (queue.length) main.appendChild(el("p", "empty", "Sending " + queue.length + " scan" + (queue.length > 1 ? "s" : "") + "..."));
+  main.appendChild(el("h2", null, "In the pantry"));
+  if (!items.length) { main.appendChild(el("p", "empty", "Nothing yet. Scan things as you put them away, and the pantry builds up over time.")); return; }
+  items.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  var ul = el("ul");
+  items.forEach(function (i) {
+    var li = el("li", /month|year/.test(i.age || "") ? "old" : null);
+    li.appendChild(el("span", "n", String(i.count)));
+    var t = el("span", "t", i.name);
+    t.appendChild(el("small", null, i.waiting ? "On its way to Recipe Box" : (i.age === "today" ? "Bought today" : "Oldest from " + i.age + " ago")));
+    li.appendChild(t);
+    var b = el("button", null, "Used one");
+    b.type = "button";
+    b.setAttribute("aria-label", "Used one " + i.name);
+    b.onclick = function () { record({mode: "use", code: i.code || "", key: i.key || "", name: i.name}); say("Took one " + i.name + " off.", "good"); };
+    li.appendChild(b);
+    ul.appendChild(li);
+  });
+  main.appendChild(ul);
+}
+
+function record(s) { s.id = sid(); s.at = Date.now(); queue.push(s); keep(); render(); flush(); return s; }
+function flush() {
+  if (busy || !K) return;
+  busy = true;
+  var sending = queue.slice(0, 50);
+  var send = sending.length ? post({action: "pantry_scan", scans: sending}) : Promise.resolve(null);
+  send.then(function () {
+    var ids = {}; sending.forEach(function (s) { ids[s.id] = 1; });
+    queue = queue.filter(function (s) { return !ids[s.id]; });
+    keep();
+    return post({action: "pantry_get", version: pantry.version});
+  }).then(function (d) {
+    if (d && !d.same && Array.isArray(d.items)) {
+      pantry = {version: d.version, items: d.items};
+      d.items.forEach(function (i) { if (i.code && !/^Unknown item/.test(i.name)) names[i.code] = i.name; });
+      keep();
+    }
+    offline = false; needsUpdate = false; busy = false; render();
+    if (queue.length) flush();
+  }, function (err) {
+    busy = false;
+    if (/unknown action/.test(String(err && err.message))) { needsUpdate = true; offline = false; render(); return; }
+    offline = true; render(); setTimeout(flush, 8000);
+  });
+}
+
+/* ---------- modes and typed items ---------- */
+function setMode(m) {
+  mode = m;
+  document.getElementById("mAdd").setAttribute("aria-pressed", String(m === "add"));
+  document.getElementById("mUse").setAttribute("aria-pressed", String(m === "use"));
+  document.querySelector("#typed button").textContent = m === "add" ? "Add" : "Used";
+}
+document.getElementById("mAdd").onclick = function () { setMode("add"); };
+document.getElementById("mUse").onclick = function () { setMode("use"); };
+document.getElementById("typed").onsubmit = function (e) {
+  e.preventDefault();
+  var box = document.getElementById("typedName"), name = box.value.trim();
+  if (!name) { box.focus(); return; }
+  record({mode: mode, name: name, key: keyOf(name)});
+  box.value = "";
+  say(mode === "add" ? "Added " + name + "." : "Took one " + name + " off.", "good");
+};
+
+/* ---------- reading barcodes ---------- */
+var reader = null, detector = null;
+function setupReader() {
+  if ("BarcodeDetector" in window) {
+    try { detector = new BarcodeDetector({formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"]}); } catch (e) { detector = null; }
+  }
+  if (window.ZXing && !reader) {
+    var hints = new Map();
+    var F = ZXing.BarcodeFormat;
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128]);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+    reader = new ZXing.MultiFormatReader();
+    reader.setHints(hints);
+  }
+}
+function decodeCanvas(c) {
+  if (!reader) return null;
+  try {
+    var bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)));
+    return reader.decodeWithState(bmp).getText();
+  } catch (e) { return null; }
+}
+function readFrom(source, w, h, c, band) {
+  // look at the middle band first (where the box is), then the whole picture
+  var g = c.getContext("2d", {willReadFrequently: true});
+  var tries = band ? [[0.06, 0.34, 0.88, 0.32], [0, 0, 1, 1]] : [[0, 0, 1, 1], [0.05, 0.3, 0.9, 0.4]];
+  for (var i = 0; i < tries.length; i++) {
+    var t = tries[i], sx = w * t[0], sy = h * t[1], sw = w * t[2], sh = h * t[3];
+    var k = Math.min(1, 1280 / sw);
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    g.drawImage(source, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    var code = decodeCanvas(c);
+    if (code) return code;
+  }
+  return null;
+}
+
+var video = document.getElementById("video"), cam = document.getElementById("cam");
+var stream = null, timer = null, canvas = document.createElement("canvas"), lastCode = "", lastAt = 0;
+function openCamera() {
+  if (!K) return;
+  setupReader();
+  if (!reader && !detector) { say("The barcode reader didn't load. Check your signal, then reload the page.", "bad"); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say("This browser can't use the camera here. Take a photo of the barcode instead.", "bad"); return; }
+  navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false})
+    .then(function (s) {
+      stream = s; video.srcObject = s; cam.classList.add("on");
+      return video.play();
+    })
+    .then(function () { tick(); })
+    .catch(function () { closeCamera(); say("The camera didn't open. Allow camera use for this page in Safari, or take a photo of the barcode instead.", "bad"); });
+}
+function closeCamera() {
+  clearTimeout(timer); timer = null;
+  if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+  stream = null; video.srcObject = null; cam.classList.remove("on");
+}
+function tick() {
+  if (!stream) return;
+  var w = video.videoWidth, h = video.videoHeight;
+  var done = function (code) {
+    if (code && (code !== lastCode || Date.now() - lastAt > 3000)) { lastCode = code; lastAt = Date.now(); return got(code); }
+    timer = setTimeout(tick, 120);
+  };
+  if (!w || !h) { timer = setTimeout(tick, 200); return; }
+  if (detector) {
+    detector.detect(video).then(function (r) { done(r && r[0] ? r[0].rawValue : readFrom(video, w, h, canvas, true)); },
+                                function () { detector = null; done(null); });
+  } else done(readFrom(video, w, h, canvas, true));
+}
+
+/* ---------- after a scan ---------- */
+var current = null;
+var found = document.getElementById("found"), fName = document.getElementById("fName"), fInfo = document.getElementById("fInfo");
+var fForm = document.getElementById("fForm"), fInput = document.getElementById("fInput");
+function got(code) {
+  if (/^\d{12}$/.test(code)) code = "0" + code;  // a UPC is the same product as its 13-digit form
+  closeCamera();
+  if (navigator.vibrate) navigator.vibrate(60);
+  current = {code: code, mode: mode, sent: null};
+  found.classList.add("on");
+  fForm.style.display = "none";
+  var known = names[code] || (pantry.items.find(function (i) { return i.code === code; }) || {}).name;
+  if (known && !/^Unknown item/.test(known)) return show(known);
+  fName.textContent = "Looking it up...";
+  fInfo.textContent = "Barcode " + code;
+  lookup(code).then(function (name) {
+    if (current && current.code === code) name ? show(name) : askName();
+  });
+}
+function lookup(code) {
+  return fetch("https://world.openfoodfacts.org/api/v2/product/" + code + ".json?fields=product_name,product_name_en,brands,quantity")
+    .then(function (r) { return r.ok ? r.json() : {}; })
+    .then(function (d) {
+      var p = (d && d.product) || {};
+      var base = (p.product_name_en || p.product_name || "").trim();
+      var brand = (p.brands || "").split(",")[0].trim();
+      if (!base) return "";
+      var name = brand && base.toLowerCase().indexOf(brand.toLowerCase()) < 0 ? brand + " " + base : base;
+      var qty = (p.quantity || "").trim().replace(/\s+e$/, "");
+      return (qty && qty.length < 20 ? name + " (" + qty + ")" : name).slice(0, 120);
+    }).catch(function () { return ""; });  // no signal or no answer: Recipe Box tries again at home
+}
+function show(name) {
+  names[current.code] = name; keep();
+  current.sent = record({mode: current.mode, code: current.code, name: name, key: ""});
+  fName.textContent = name;
+  fInfo.textContent = current.mode === "add" ? "Added to the pantry." : "Taken off the pantry.";
+}
+function askName() {
+  fName.textContent = "Not in the product database";
+  fInfo.textContent = "Type what it is, and it's remembered for next time.";
+  fForm.style.display = "flex";
+  fInput.value = "";
+  fInput.focus();
+}
+fForm.onsubmit = function (e) {
+  e.preventDefault();
+  var name = fInput.value.trim();
+  if (!name) { fInput.focus(); return; }
+  fForm.style.display = "none";
+  show(name);
+};
+function finishUnnamed() {  // closed without a name: still count it, Recipe Box shows it as an unknown item to rename
+  if (current && !current.sent) current.sent = record({mode: current.mode, code: current.code, name: "", key: ""});
+}
+document.getElementById("fUndo").onclick = function () {
+  if (current && current.sent) {
+    var id = current.sent.id;
+    var waiting = queue.some(function (s) { return s.id === id; });
+    if (waiting) queue = queue.filter(function (s) { return s.id !== id; });
+    else record({mode: current.sent.mode === "add" ? "use" : "add", code: current.sent.code, name: current.sent.name, key: ""});
+    keep(); render();
+  }
+  current = null;
+  found.classList.remove("on");
+  say("Undone.");
+};
+document.getElementById("fNext").onclick = function () { finishUnnamed(); current = null; found.classList.remove("on"); openCamera(); };
+document.getElementById("fDone").onclick = function () { finishUnnamed(); current = null; found.classList.remove("on"); };
+document.getElementById("scan").onclick = openCamera;
+document.getElementById("camClose").onclick = closeCamera;
+
+document.getElementById("photo").onchange = function () {
+  var f = this.files && this.files[0];
+  this.value = "";
+  if (!f) return;
+  setupReader();
+  say("Reading the barcode...");
+  var url = URL.createObjectURL(f), img = new Image();
+  img.onload = function () {
+    var code = readFrom(img, img.naturalWidth, img.naturalHeight, canvas, false);
+    URL.revokeObjectURL(url);
+    if (code) { say(""); got(code); }
+    else say("I couldn't find a barcode in that photo. Try again closer, with the lines straight across.", "bad");
+  };
+  img.onerror = function () { URL.revokeObjectURL(url); say("That photo didn't open.", "bad"); };
+  img.src = url;
+};
+
+render();
+flush();
+setInterval(function () { if (!document.hidden && !stream) flush(); }, 15000);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) flush(); else closeCamera(); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+</script>
+</body></html>
