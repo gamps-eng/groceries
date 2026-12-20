@@ -142,6 +142,11 @@ setInterval(function () { if (!document.hidden) flush(); }, 5000);
 document.addEventListener("visibilitychange", function () { if (!document.hidden) flush(); });
 window.addEventListener("online", flush);
 render(); flush();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+if ("serviceWorker" in navigator) {
+  // when a newer version of the page arrives, show it straight away instead of on the next visit
+  var hadWorker = !!navigator.serviceWorker.controller, reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () { if (hadWorker && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js").then(function (r) { r.update(); }).catch(function () {});
+}
 </script>
 </body></html>

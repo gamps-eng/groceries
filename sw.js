@@ -1,6 +1,6 @@
 // Keeps the grocery page on the phone so it opens at once, even with no signal.
 // The list itself comes from the household Google script and is never cached here.
-const CACHE = "groceries-v3";
+const CACHE = "groceries-v4";
 const FILES = ["./", "./index.html", "./recipe.html", "./pantry.html", "./zxing.min.js", "./icon-180.png"];
 
 self.addEventListener("install", e => {
