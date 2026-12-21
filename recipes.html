@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Recipes">
+<meta name="theme-color" content="#1d1a17">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Recipes</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bg:#1d1a17;--fg:#efe9e1;--muted:#a39a8f;--line:#3a342e;--accent:#b5562f;--card:#26221e;--leaf:#8fc283;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--fg);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%;min-height:100vh}
+header{position:sticky;top:0;background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 16px 10px;border-bottom:1px solid var(--line);z-index:2}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+h1{font-size:22px;margin:0 0 8px}
+a{color:var(--accent)}
+input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg)}
+.chips{display:flex;gap:8px;margin-top:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chip{flex:none;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:5px 12px;background:none;color:var(--fg)}
+.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+#note{font-size:13px;color:var(--muted);min-height:18px;margin-top:6px}
+main{padding:4px 16px calc(env(safe-area-inset-bottom) + 40px)}
+ul.list{list-style:none;margin:0;padding:0}
+.row{display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);color:var(--fg);text-decoration:none}
+.thumb{flex:none;width:56px;height:56px;border-radius:10px;background:var(--card) center/cover no-repeat}
+.row b{display:block;font-weight:600}
+.row small{display:block;color:var(--muted);font-size:13px}
+.empty{color:var(--muted);padding:24px 0}
+.back{display:inline-block;margin:10px 0 0;font-size:16px}
+.photo{display:block;width:calc(100% + 32px);margin:10px -16px 0;aspect-ratio:16/10;object-fit:cover;background:var(--card)}
+.photo.none{display:none}
+h2.title{font-size:26px;line-height:1.15;margin:14px 0 6px}
+.desc{color:var(--muted);margin:0 0 10px}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:10px 0}
+.facts div{background:var(--bg);padding:8px 10px}
+.facts b{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.facts span{font-weight:650;font-size:15px}
+h3{font-size:19px;margin:20px 0 6px;padding-bottom:6px;border-bottom:3px solid var(--accent)}
+.ingr,.steps{list-style:none;margin:0;padding:0}
+.ingr li{display:flex;gap:12px;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ingr li::before{content:"";flex:0 0 20px;height:20px;margin-top:2px;border:2px solid var(--leaf);border-radius:6px}
+.ingr li.done{color:var(--muted);text-decoration:line-through}
+.ingr li.done::before{background:var(--leaf)}
+.steps{counter-reset:s}
+.steps li{position:relative;padding:10px 2px 12px 44px;border-bottom:1px solid var(--line);counter-increment:s;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.steps li::before{content:counter(s);position:absolute;left:0;top:9px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#3f5a38;color:#fff;font-weight:700;font-size:15px}
+.steps li.done{color:var(--muted)}
+li.sec{font-weight:700;color:var(--leaf);padding:16px 0 4px;border:0;cursor:default;counter-increment:none}
+li.sec::before{display:none}
+.notes{white-space:pre-wrap;color:var(--fg)}
+.src{color:var(--muted);font-size:14px;margin:8px 0 0}
+.ro{color:var(--muted);font-size:13px;margin-top:24px}
+</style>
+</head><body>
+<header>
+  <div class="top"><h1>Recipes</h1><a id="back" href="./">Groceries</a></div>
+  <div id="find"><input id="q" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes" autocomplete="off"><div class="chips" id="chips"></div></div>
+  <div id="note"></div>
+</header>
+<main id="main"></main>
+<script>
+// A read-only copy of Recipe Box for away from home. Recipe Box at home sends it to the household
+// Google script; this page reads it with the same private key as the grocery list, and keeps what it
+// loaded on the phone so recipes still open with poor signal.
+var EXEC = "https://script.google.com/macros/s/AKfycbz1J3QhUiFX_os8M7Zv2VuAUDT7natBEWvaGEWBgkW2A7DfEIPrpfluVVs12hHpUSuV/exec";
+var K = new URLSearchParams(location.search).get("k") || localStorage.getItem("gk") || "";
+if (K) try { localStorage.setItem("gk", K); } catch (e) {}
+document.getElementById("back").href = "./" + (K ? "?k=" + encodeURIComponent(K) : "");
+var data = {version: "", recipes: []}, filter = {q: "", fav: false, tag: ""}, offline = false, loaded = false;
+var STORE = "recipes-data";
+
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function note(t) { document.getElementById("note").textContent = t || ""; }
+function post(body) {
+  body.lk = K;
+  return fetch(EXEC, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(body)})
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (d) { if (d.error) throw new Error(d.error); return d; });
+}
+// keep things on the phone: Cache Storage holds far more than localStorage
+function keepGet(key) {
+  if (!window.caches) return Promise.resolve(null);
+  return caches.open(STORE).then(function (c) { return c.match(key); })
+    .then(function (r) { return r ? r.json() : null; }).catch(function () { return null; });
+}
+function keepPut(key, value) {
+  if (!window.caches) return Promise.resolve();
+  return caches.open(STORE).then(function (c) {
+    return c.put(key, new Response(JSON.stringify(value), {headers: {"Content-Type": "application/json"}}));
+  }).catch(function () {});
+}
+function mins(m) { if (!m) return ""; var h = Math.floor(m / 60), n = m % 60; return h ? h + " hr" + (n ? " " + n + " min" : "") : n + " min"; }
+function total(r) { return r.total_min || ((r.prep_min || 0) + (r.cook_min || 0)) || null; }
+function site(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+
+/* ---------- loading ---------- */
+function load() {
+  if (!K) { draw(); return; }
+  post({action: "recipes_get", version: data.version}).then(function (d) {
+    offline = false;
+    if (!d.same) { data = {version: d.version, recipes: d.recipes || []}; keepPut("./__recipes", data); }
+    loaded = true; note(""); route();
+  }, function (err) {
+    offline = true; loaded = true;
+    if (/unknown action/.test(String(err && err.message))) note("The recipes need one update in the household Google script first.");
+    else note(data.recipes.length ? "No signal. Showing the recipes saved on this phone." : "No signal, and no recipes saved on this phone yet.");
+    route();
+  });
+}
+
+/* ---------- the list ---------- */
+function draw() {
+  var main = document.getElementById("main");
+  document.getElementById("find").style.display = "";
+  main.textContent = "";
+  if (!K) { main.appendChild(el("p", "empty", "This link is missing its key. Open Recipes from the grocery list.")); return; }
+  var tags = {};
+  data.recipes.forEach(function (r) { (r.tags || []).forEach(function (t) { tags[t] = 1; }); });
+  var chips = document.getElementById("chips");
+  chips.textContent = "";
+  var chip = function (label, on, fn) { var b = el("button", "chip", label); b.type = "button"; b.setAttribute("aria-pressed", String(on)); b.onclick = fn; chips.appendChild(b); };
+  chip("★ Favourites", filter.fav, function () { filter.fav = !filter.fav; draw(); });
+  Object.keys(tags).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (t) {
+    chip(t, filter.tag === t, function () { filter.tag = filter.tag === t ? "" : t; draw(); });
+  });
+  var q = filter.q.trim().toLowerCase();
+  var list = data.recipes.filter(function (r) {
+    return (!filter.fav || r.favourite) && (!filter.tag || (r.tags || []).indexOf(filter.tag) >= 0) &&
+      (!q || [r.title, r.description].concat(r.ingredients || [], r.tags || []).join(" ").toLowerCase().indexOf(q) >= 0);
+  }).sort(function (a, b) { return (b.favourite - a.favourite) || a.title.localeCompare(b.title); });
+  if (!data.recipes.length) { main.appendChild(el("p", "empty", loaded ? "No recipes here yet. Recipe Box at home sends them within a few minutes of a change." : "Loading...")); return; }
+  if (!list.length) { main.appendChild(el("p", "empty", "Nothing matches that search.")); return; }
+  var ul = el("ul", "list");
+  list.forEach(function (r) {
+    var a = el("a", "row"); a.href = "#r" + r.id;
+    var t = el("span", "thumb");
+    if (r.thumb) t.style.backgroundImage = "url(data:image/jpeg;base64," + r.thumb + ")";
+    a.appendChild(t);
+    var s = el("span");
+    s.appendChild(el("b", null, (r.favourite ? "★ " : "") + r.title));
+    var meta = [mins(total(r))].concat((r.tags || []).slice(0, 2)).filter(Boolean).join(" · ");
+    if (meta) s.appendChild(el("small", null, meta));
+    a.appendChild(s);
+    var li = el("li"); li.appendChild(a); ul.appendChild(li);
+  });
+  main.appendChild(ul);
+  main.appendChild(el("p", "ro", list.length + " recipe" + (list.length === 1 ? "" : "s") + ". This is a read-only copy. Add or change recipes in Recipe Box at home, or send one with Add a recipe."));
+}
+document.getElementById("q").addEventListener("input", function () { filter.q = this.value; draw(); });
+
+/* ---------- one recipe ---------- */
+function lines(items, cls) {
+  var ol = el(cls === "steps" ? "ol" : "ul", cls);
+  (items || []).forEach(function (t) {
+    if (/^#/.test(t)) { ol.appendChild(el("li", "sec", t.replace(/^#+\s*/, ""))); return; }
+    var li = el("li", null, t);
+    li.onclick = function () { li.classList.toggle("done"); };
+    ol.appendChild(li);
+  });
+  return ol;
+}
+function show(r) {
+  var main = document.getElementById("main");
+  document.getElementById("find").style.display = "none";
+  main.textContent = "";
+  document.title = r.title + " · Recipes";
+  var back = el("a", "back", "‹ All recipes"); back.href = "#"; main.appendChild(back);
+  var img = el("img", "photo none"); img.alt = r.title; main.appendChild(img);
+  if (r.photo) photo(r.photo).then(function (b64) { if (b64) { img.src = "data:image/jpeg;base64," + b64; img.classList.remove("none"); } });
+  else if (r.thumb) { img.src = "data:image/jpeg;base64," + r.thumb; img.classList.remove("none"); }
+  main.appendChild(el("h2", "title", (r.favourite ? "★ " : "") + r.title));
+  if (r.description) main.appendChild(el("p", "desc", r.description));
+  var facts = el("div", "facts");
+  [["Serves", (r.servings || "").replace(/^serves\s*/i, "")], ["Prep", mins(r.prep_min)], ["Cook", mins(r.cook_min)], ["Total", mins(total(r))]]
+    .forEach(function (f) { var d = el("div"); d.appendChild(el("b", null, f[0])); d.appendChild(el("span", null, f[1] || "–")); facts.appendChild(d); });
+  main.appendChild(facts);
+  if (/^https?:\/\//i.test(r.source_url || "")) {
+    var p = el("p", "src", "From "); var a = el("a", null, site(r.source_url)); a.href = r.source_url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    p.appendChild(a); if (r.author) p.appendChild(document.createTextNode(" · " + r.author)); main.appendChild(p);
+  }
+  main.appendChild(el("h3", null, "Ingredients"));
+  main.appendChild((r.ingredients || []).length ? lines(r.ingredients, "ingr") : el("p", "empty", "No ingredients yet."));
+  main.appendChild(el("h3", null, "Method"));
+  main.appendChild((r.instructions || []).length ? lines(r.instructions, "steps") : el("p", "empty", "No steps yet."));
+  if (r.notes) { main.appendChild(el("h3", null, "Our notes")); main.appendChild(el("p", "notes", r.notes)); }
+  window.scrollTo(0, 0);
+}
+function photo(name) {
+  var key = "./__photo/" + name;
+  return keepGet(key).then(function (hit) {
+    if (hit && hit.b64) return hit.b64;
+    return post({action: "recipe_photo", name: name}).then(function (d) { keepPut(key, {b64: d.b64}); return d.b64; }, function () { return ""; });
+  });
+}
+
+/* ---------- which view ---------- */
+var listScroll = 0;
+function route() {
+  var m = location.hash.match(/^#r(\d+)$/);
+  if (m) {
+    var r = data.recipes.find(function (x) { return String(x.id) === m[1]; });
+    if (r) return show(r);
+    if (!loaded) return;
+  }
+  document.title = "Recipes";
+  draw();
+  window.scrollTo(0, listScroll);
+}
+window.addEventListener("hashchange", function () { route(); });
+window.addEventListener("scroll", function () { if (!/^#r/.test(location.hash)) listScroll = window.scrollY; }, {passive: true});
+
+keepGet("./__recipes").then(function (saved) {
+  if (saved && Array.isArray(saved.recipes)) data = saved;
+  route();
+  load();
+});
+document.addEventListener("visibilitychange", function () { if (!document.hidden && loaded) load(); });
+if ("serviceWorker" in navigator) {
+  var hadWorker = !!navigator.serviceWorker.controller, reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () { if (hadWorker && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js").then(function (r) { r.update(); }).catch(function () {});
+}
+</script>
+</body></html>

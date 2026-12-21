@@ -36,7 +36,7 @@ li.done .t{text-decoration:line-through;color:var(--muted)}
 .empty{color:var(--muted);padding:24px 0}
 </style>
 </head><body>
-<header><h1>Groceries <span style="float:right;font-size:15px;font-weight:400;margin-top:5px"><a id="pantry" href="pantry.html" style="color:var(--accent);margin-right:14px">Pantry</a><a id="addrec" href="recipe.html" style="color:var(--accent)">Add a recipe</a></span></h1><form id="add"><input id="new" placeholder="Add an item" autocomplete="off" enterkeyhint="done" aria-label="New item"><button>Add</button></form><div id="note"></div></header>
+<header><h1>Groceries <span style="float:right;font-size:15px;font-weight:400;margin-top:5px"><a id="recipes" href="recipes.html" style="color:var(--accent);margin-right:14px">Recipes</a><a id="pantry" href="pantry.html" style="color:var(--accent);margin-right:14px">Pantry</a><a id="addrec" href="recipe.html" style="color:var(--accent)">Add a recipe</a></span></h1><form id="add"><input id="new" placeholder="Add an item" autocomplete="off" enterkeyhint="done" aria-label="New item"><button>Add</button></form><div id="note"></div></header>
 <main id="list"></main>
 <script>
 // The list lives in the household Google script. The key that opens it comes from this
@@ -46,6 +46,7 @@ var K = new URLSearchParams(location.search).get("k") || localStorage.getItem("g
 if (K) try { localStorage.setItem("gk", K); } catch (e) {}
 document.getElementById("addrec").href = "recipe.html" + (K ? "?k=" + encodeURIComponent(K) : "");
 document.getElementById("pantry").href = "pantry.html" + (K ? "?k=" + encodeURIComponent(K) : "");
+document.getElementById("recipes").href = "recipes.html" + (K ? "?k=" + encodeURIComponent(K) : "");
 var ORDER = ["", "Produce", "Bakery", "Meat & fish", "Dairy & eggs", "Pantry", "Spices", "Frozen", "Other"];
 var state = read("gl", {version: 0, items: []});
 var queue = read("gq", []);
